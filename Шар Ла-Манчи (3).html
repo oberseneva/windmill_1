@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Шар Ла-Манчи</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Базовые правила для предотвращения скролла и случайного выделения при касаниях */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #1a1009;
+      color: #fdf5e6;
+    }
+
+    .game-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 206, 128, 0.14), transparent 65%),
+                  linear-gradient(180deg, #321e10 0%, #190e07 100%);
+    }
+
+    canvas#scene {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .glass-panel {
+      background: rgba(34, 19, 10, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 214, 150, 0.24);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn-3d {
+      transition: transform 0.12s ease, filter 0.14s ease, box-shadow 0.14s ease;
+      box-shadow: 0 3px 0 rgba(36, 15, 3, 0.82), 0 6px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-3d:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(36, 15, 3, 0.82), 0 3px 8px rgba(0, 0, 0, 0.28);
+    }
+
+    .btn-3d:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .chip-btn {
+      transition: transform 0.12s ease, background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .chip-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .chip-btn.selected {
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.44), rgba(180, 83, 9, 0.62));
+      border-color: rgba(253, 224, 71, 0.9);
+      box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.35);
+    }
+
+    .square-action-btn {
+      width: 52px;
+      height: 52px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 4px;
+      border-radius: 14px;
+    }
+
+    .dome-icon-btn {
+      width: 56px;
+      height: 52px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      border-radius: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="gameRoot" class="game-root">
+    <canvas id="scene"></canvas>
+
+    <!-- Верхняя панель: этап, табличка LA MANCHA, звук и сброс -->
+    <div class="pointer-events-none fixed top-3 left-3 right-3 sm:top-4 sm:left-4 sm:right-4 flex items-center justify-between gap-2 z-20">
+      <div class="pointer-events-auto glass-panel rounded-2xl px-3 py-2 flex items-center gap-2">
+        <span id="stageNumBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500/25 text-amber-200 border border-amber-300/30">
+          1 / 3
+        </span>
+        <span class="text-xs sm:text-sm font-bold tracking-wide text-amber-50">
+          Шар Ла-Манчи · LA MANCHA
+        </span>
+      </div>
+
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button
+          id="soundBtn"
+          type="button"
+          aria-label="Звук"
+          class="glass-panel btn-3d rounded-2xl p-2.5 text-amber-100 flex items-center justify-center text-sm"
+        >
+          <span id="soundIcon">🔊</span>
+        </button>
+        <button
+          id="resetBtn"
+          type="button"
+          aria-label="Сброс"
+          class="glass-panel btn-3d rounded-2xl p-2.5 text-amber-100 flex items-center justify-center text-sm"
+        >
+          <span>↺</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Нижняя панель инструментов по 3 этапам -->
+    <div class="pointer-events-none fixed bottom-2.5 left-2.5 right-2.5 sm:bottom-4 sm:left-4 sm:right-4 flex justify-center z-20">
+      <!-- Этап 1: Песок и грабельки -->
+      <div id="panelStage1" class="pointer-events-auto glass-panel rounded-2xl p-2 sm:p-2.5 flex items-center justify-center gap-2 w-auto max-w-full">
+        <button
+          id="pourBtn"
+          type="button"
+          class="btn-3d square-action-btn text-[11px] font-bold text-amber-950 bg-gradient-to-b from-amber-300 to-amber-500 border border-amber-100/75"
+        >
+          <span class="text-base leading-none">⏳</span>
+          <span id="sandPctBadge" class="text-[10px] leading-none font-extrabold">0%</span>
+        </button>
+
+        <div class="square-action-btn rounded-2xl bg-amber-950/85 text-amber-100 border border-amber-300/25 text-[11px] font-semibold">
+          <span class="text-base leading-none">🪄</span>
+          <span id="rakePctBadge" class="text-[10px] leading-none font-bold text-amber-300">0%</span>
+        </div>
+
+        <button
+          id="nextToStage2Btn"
+          type="button"
+          disabled
+          aria-label="Перейти к расстановке предметов"
+          class="btn-3d square-action-btn text-amber-950 bg-gradient-to-b from-emerald-300 to-emerald-500 border border-emerald-100/75"
+        >
+          <span class="text-lg font-extrabold leading-none">→</span>
+        </button>
+      </div>
+
+      <!-- Этап 2: Все 6 предметов без скроллинга + квадратные кнопки управления и иконка купола -->
+      <div id="panelStage2" class="hidden pointer-events-auto glass-panel rounded-2xl p-2 sm:p-2.5 flex flex-col gap-2 w-full max-w-2xl">
+        <div id="inventoryGrid" class="grid grid-cols-6 gap-1.5 sm:gap-2 w-full"></div>
+
+        <div class="flex items-center justify-center gap-1.5 sm:gap-2 pt-1 border-t border-amber-200/15 flex-wrap">
+          <button
+            id="flipBtn"
+            type="button"
+            aria-label="Развернуть влево или вправо"
+            class="btn-3d square-action-btn bg-amber-800/90 text-amber-100 border border-amber-300/35 text-[10px] font-bold"
+          >
+            <span class="text-base leading-none">⇄</span>
+            <span class="leading-none">Л/П</span>
+          </button>
+
+          <button
+            id="rotLeftBtn"
+            type="button"
+            aria-label="Повернуть против часовой стрелки на 30 градусов"
+            class="btn-3d square-action-btn bg-amber-900/85 text-amber-100 border border-amber-300/30 text-[10px] font-bold"
+          >
+            <span class="text-base leading-none">↺</span>
+            <span class="leading-none">-30°</span>
+          </button>
+
+          <button
+            id="rotRightBtn"
+            type="button"
+            aria-label="Повернуть по часовой стрелке на 30 градусов"
+            class="btn-3d square-action-btn bg-amber-900/85 text-amber-100 border border-amber-300/30 text-[10px] font-bold"
+          >
+            <span class="text-base leading-none">↻</span>
+            <span class="leading-none">+30°</span>
+          </button>
+
+          <button
+            id="resetOrientBtn"
+            type="button"
+            title="Вернуть угол 0° и исходный разворот"
+            class="btn-3d square-action-btn bg-amber-950/90 text-amber-200 border border-amber-300/30 text-[10px] font-bold"
+          >
+            <span class="text-xs leading-none">0°</span>
+            <span id="angleLabel" class="text-[9px] leading-none font-semibold text-amber-300/90">0°</span>
+          </button>
+
+          <button
+            id="removeBtn"
+            type="button"
+            aria-label="Убрать предмет"
+            class="btn-3d square-action-btn bg-amber-900/80 text-amber-100 border border-amber-300/25 text-[10px] font-bold"
+          >
+            <span class="text-base leading-none">↩</span>
+            <span class="leading-none">Снять</span>
+          </button>
+
+          <button
+            id="toDomeBtn"
+            type="button"
+            aria-label="Накрыть стеклянным куполом"
+            class="btn-3d dome-icon-btn text-amber-950 bg-gradient-to-b from-amber-300 to-orange-400 border border-amber-100/75"
+          >
+            <svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M7 22C7 14.8203 11.0294 9 16 9C20.9706 9 25 14.8203 25 22H7Z" fill="rgba(255,255,255,0.62)" stroke="#3b1e08" stroke-width="2" />
+              <path d="M11.2 14.2C12.3 12.2 13.9 11 15.6 10.8" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />
+              <rect x="5.5" y="22" width="21" height="4.5" rx="2" fill="#8b4d1f" stroke="#3b1e08" stroke-width="2" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Этап 3: Стеклянный купол и встряхивание по дуге -->
+      <div id="panelStage3" class="hidden pointer-events-auto glass-panel rounded-2xl p-2 sm:p-2.5 flex items-center justify-center gap-2 w-auto max-w-full">
+        <button
+          id="shakeLeftBtn"
+          type="button"
+          aria-label="Встряхнуть влево"
+          class="btn-3d rounded-xl px-3.5 py-2.5 text-sm font-bold text-amber-950 bg-gradient-to-b from-amber-200 to-amber-400 border border-amber-100/80"
+        >
+          <span>←</span>
+        </button>
+
+        <button
+          id="shakeMainBtn"
+          type="button"
+          class="btn-3d rounded-xl px-4 sm:px-5 py-2.5 text-xs sm:text-sm font-bold text-amber-950 bg-gradient-to-b from-yellow-300 via-amber-400 to-orange-500 border border-yellow-100/85 flex items-center gap-2"
+        >
+          <span>🌪️</span>
+          <span>Встряхнуть (Space)</span>
+        </button>
+
+        <button
+          id="shakeRightBtn"
+          type="button"
+          aria-label="Встряхнуть вправо"
+          class="btn-3d rounded-xl px-3.5 py-2.5 text-sm font-bold text-amber-950 bg-gradient-to-b from-amber-200 to-amber-400 border border-amber-100/80"
+        >
+          <span>→</span>
+        </button>
+
+        <button
+          id="unsealDomeBtn"
+          type="button"
+          aria-label="Снять купол"
+          class="btn-3d rounded-xl px-3 py-2.5 text-xs font-semibold bg-amber-900/75 text-amber-100 border border-amber-300/25"
+        >
+          <span>🔓</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('scene');
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      if (!canvas || !ctx) return;
+
+      const ui = {
+        stageNumBadge: document.getElementById('stageNumBadge'),
+        panelStage1: document.getElementById('panelStage1'),
+        panelStage2: document.getElementById('panelStage2'),
+        panelStage3: document.getElementById('panelStage3'),
+        inventoryGrid: document.getElementById('inventoryGrid'),
+        pourBtn: document.getElementById('pourBtn'),
+        sandPctBadge: document.getElementById('sandPctBadge'),
+        rakePctBadge: document.getElementById('rakePctBadge'),
+        nextToStage2Btn: document.getElementById('nextToStage2Btn'),
+        flipBtn: document.getElementById('flipBtn'),
+        rotLeftBtn: document.getElementById('rotLeftBtn'),
+        rotRightBtn: document.getElementById('rotRightBtn'),
+        angleLabel: document.getElementById('angleLabel'),
+        resetOrientBtn: document.getElementById('resetOrientBtn'),
+        removeBtn: document.getElementById('removeBtn'),
+        toDomeBtn: document.getElementById('toDomeBtn'),
+        shakeLeftBtn: document.getElementById('shakeLeftBtn'),
+        shakeMainBtn: document.getElementById('shakeMainBtn'),
+        shakeRightBtn: document.getElementById('shakeRightBtn'),
+        unsealDomeBtn: document.getElementById('unsealDomeBtn'),
+        soundBtn: document.getElementById('soundBtn'),
+        soundIcon: document.getElementById('soundIcon'),
+        resetBtn: document.getElementById('resetBtn')
+      };
+
+      const ITEM_DEFS = [
+        { type: 'windmill', label: 'Мельница', shortLabel: 'Мельн.', icon: '🌬️', max: 4 },
+        { type: 'road', label: 'Дорога', shortLabel: 'Дорога', icon: '🛤️', max: 1 },
+        { type: 'tree', label: 'Дерево', shortLabel: 'Дерево', icon: '🌳', max: 3 },
+        { type: 'stone', label: 'Камень', shortLabel: 'Камень', icon: '🪨', max: 3 },
+        { type: 'donQuixote', label: 'Дон Кихот', shortLabel: 'Дон К.', icon: '🐎', max: 1 },
+        { type: 'sancho', label: 'Санчо', shortLabel: 'Санчо', icon: '🫏', max: 1 }
+      ];
+
+      // Безопасный синтезатор звуков на Web Audio API
+      let soundOn = true;
+      let audioCtx = null;
+
+      function ensureAudio() {
+        if (!soundOn) return null;
+        try {
+          if (!audioCtx) {
+            const AudioCtor = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtor) audioCtx = new AudioCtor();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(function () {});
+          }
+          return audioCtx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function tone(freq, dur, type, gainPeak) {
+        const f = typeof freq === 'number' && isFinite(freq) ? freq : 360;
+        const d = typeof dur === 'number' && isFinite(dur) ? dur : 0.08;
+        const t = type || 'triangle';
+        const peak = typeof gainPeak === 'number' && isFinite(gainPeak) ? gainPeak : 0.08;
+        const ac = ensureAudio();
+        if (!ac) return;
+        try {
+          const now = ac.currentTime;
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = t;
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, f * 1.25), now + d);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(peak, now + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + d);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + d + 0.02);
+        } catch (_) {}
+      }
+
+      function rakeSound(intensity) {
+        const k = typeof intensity === 'number' && isFinite(intensity) ? Math.max(0, Math.min(1, intensity)) : 0.5;
+        const ac = ensureAudio();
+        if (!ac) return;
+        try {
+          const now = ac.currentTime;
+          const len = Math.max(1, Math.floor(ac.sampleRate * 0.035));
+          const buf = ac.createBuffer(1, len, ac.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          }
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          const filter = ac.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1200 + k * 600, now);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.015 + k * 0.03, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+          src.connect(filter);
+          filter.connect(g);
+          g.connect(ac.destination);
+          src.start(now);
+        } catch (_) {}
+      }
+
+      function shakeSound() {
+        const ac = ensureAudio();
+        if (!ac) return;
+        try {
+          const now = ac.currentTime;
+          const len = Math.max(1, Math.floor(ac.sampleRate * 0.12));
+          const buf = ac.createBuffer(1, len, ac.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          }
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          const filter = ac.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(1050, now);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.09, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          src.connect(filter);
+          filter.connect(g);
+          g.connect(ac.destination);
+          src.start(now);
+        } catch (_) {}
+      }
+
+      // Пружинный осциллятор для упругих откликов
+      function makeSpring(stiffness, damping) {
+        return { val: 0, vel: 0, stiffness: stiffness || 150, damping: damping || 9 };
+      }
+
+      function stepSpring(sp, dt, target) {
+        const tgt = typeof target === 'number' && isFinite(target) ? target : 0;
+        const force = (tgt - sp.val) * sp.stiffness;
+        sp.vel += force * dt;
+        sp.vel *= Math.exp(-sp.damping * dt);
+        sp.val += sp.vel * dt;
+      }
+
+      // Неравномерные кучки / мини-барханы песка на дне чаши
+      function createClumps() {
+        return [
+          { nx: -0.64, ny: 0.08, rx: 0.25, ry: 0.21, h: 1.0, rot: 0.18 },
+          { nx: 0.62, ny: -0.06, rx: 0.23, ry: 0.19, h: 0.96, rot: -0.26 },
+          { nx: -0.34, ny: -0.46, rx: 0.21, ry: 0.17, h: 0.92, rot: 0.35 },
+          { nx: 0.35, ny: -0.40, rx: 0.24, ry: 0.20, h: 0.94, rot: -0.22 },
+          { nx: -0.38, ny: 0.48, rx: 0.22, ry: 0.19, h: 0.88, rot: 0.12 },
+          { nx: 0.36, ny: 0.46, rx: 0.22, ry: 0.18, h: 0.87, rot: -0.32 },
+          { nx: -0.10, ny: -0.18, rx: 0.19, ry: 0.16, h: 0.84, rot: 0.24 },
+          { nx: 0.14, ny: 0.22, rx: 0.20, ry: 0.17, h: 0.85, rot: -0.16 }
+        ];
+      }
+
+      const state = {
+        w: 800,
+        h: 600,
+        dpr: 1,
+        time: 0,
+        stage: 1,
+        selectedTool: 'windmill',
+        selectedId: null,
+        draggingId: null,
+        dragOffset: { x: 0, y: 0 },
+
+        sandAmount: 0,
+        pouring: false,
+        smoothness: 0,
+        clumps: createClumps(),
+
+        pointerDown: false,
+        pointerPos: { x: 400, y: 400 },
+        prevPos: { x: 400, y: 400 },
+        pointerVel: { x: 0, y: 0 },
+
+        items: [],
+        nextSeq: 1,
+
+        domeVis: 0,
+        domeTarget: 0,
+        shakeEnergy: 0,
+        shakeDir: 1,
+        holdLeft: false,
+        holdRight: false,
+        holdMain: false,
+        keys: { space: false, left: false, right: false },
+
+        arcX: makeSpring(130, 9.2),
+        arcY: makeSpring(155, 10.6),
+        arcAngle: makeSpring(115, 8.8),
+        donDash: makeSpring(210, 8.2),
+        sanchoJumpY: makeSpring(235, 6.2),
+        sanchoJumpX: makeSpring(190, 6.8),
+
+        grains: [],
+        grainAccum: 0
+      };
+
+      function getLayout() {
+        const w = Math.max(320, state.w || 800);
+        const h = Math.max(320, state.h || 600);
+        const minSide = Math.min(w, h * 0.92);
+        const isDomeStage = state.stage === 3;
+
+        const radius = isDomeStage
+          ? Math.max(122, Math.min(208, minSide * 0.28))
+          : Math.max(142, Math.min(242, minSide * 0.33));
+
+        const cx = w * 0.5;
+        const cy = isDomeStage ? h * 0.45 : h * 0.51;
+        const bowlRx = radius * 0.88;
+        const bowlRy = radius * 0.43;
+        const bowlCy = cy + radius * 0.14;
+
+        const pedTopY = bowlCy + bowlRy * 0.72;
+        const pedBottomY = pedTopY + Math.max(46, radius * 0.32);
+        const pedTopRx = radius * 0.98;
+        const pedBottomRx = radius * 1.14;
+        const pedCy = (pedTopY + pedBottomY) * 0.5;
+
+        return {
+          w: w,
+          h: h,
+          cx: cx,
+          cy: cy,
+          radius: radius,
+          bowlRx: bowlRx,
+          bowlRy: bowlRy,
+          bowlCy: bowlCy,
+          pedTopY: pedTopY,
+          pedBottomY: pedBottomY,
+          pedTopRx: pedTopRx,
+          pedBottomRx: pedBottomRx,
+          pedCy: pedCy,
+          isDomeStage: isDomeStage
+        };
+      }
+
+      function countType(type) {
+        return state.items.filter(function (it) { return it.type === type; }).length;
+      }
+
+      function getSelectedItem() {
+        if (state.selectedId) {
+          const found = state.items.find(function (it) { return it.id === state.selectedId; });
+          if (found) return found;
+        }
+        return state.items.length > 0 ? state.items[state.items.length - 1] : null;
+      }
+
+      function syncAngleUI() {
+        if (!ui.angleLabel) return;
+        const item = getSelectedItem();
+        const deg = item ? Math.round(item.angleDeg) : 0;
+        ui.angleLabel.textContent = deg + '°';
+      }
+
+      function renderInventory() {
+        if (!ui.inventoryGrid) return;
+        ui.inventoryGrid.innerHTML = '';
+        for (let i = 0; i < ITEM_DEFS.length; i++) {
+          const def = ITEM_DEFS[i];
+          const used = countType(def.type);
+          const isSel = state.selectedTool === def.type;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-btn rounded-2xl px-1.5 py-2 sm:px-2.5 sm:py-2.5 text-[11px] font-medium border flex flex-col items-center justify-between gap-1 min-h-[68px] sm:min-h-[76px] ' +
+            (isSel ? 'selected text-amber-50 ' : 'bg-amber-950/75 text-amber-100/90 border-amber-200/20 ') +
+            (used >= def.max ? 'opacity-75' : '');
+          btn.innerHTML =
+            '<span class="text-lg sm:text-xl leading-none">' + def.icon + '</span>' +
+            '<span class="truncate w-full text-center text-[10px] sm:text-[11px] leading-tight">' + def.shortLabel + '</span>' +
+            '<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none ' +
+            (used < def.max ? 'bg-amber-400/20 text-amber-200' : 'bg-emerald-500/25 text-emerald-200') +
+            '">' + used + '/' + def.max + '</span>';
+
+          (function (toolType) {
+            btn.addEventListener('click', function () {
+              state.selectedTool = toolType;
+              tone(420, 0.07);
+              renderInventory();
+            });
+          })(def.type);
+
+          ui.inventoryGrid.appendChild(btn);
+        }
+        syncAngleUI();
+      }
+
+      function updateStageUI() {
+        if (ui.stageNumBadge) ui.stageNumBadge.textContent = state.stage + ' / 3';
+        if (ui.panelStage1) ui.panelStage1.classList.toggle('hidden', state.stage !== 1);
+        if (ui.panelStage2) ui.panelStage2.classList.toggle('hidden', state.stage !== 2);
+        if (ui.panelStage3) ui.panelStage3.classList.toggle('hidden', state.stage !== 3);
+        state.domeTarget = state.stage === 3 ? 1 : 0;
+        if (state.stage === 2) {
+          renderInventory();
+        }
+      }
+
+      function updateSandUI() {
+        const sandPct = Math.min(100, Math.round(state.sandAmount * 100));
+        const sandDone = state.sandAmount >= 0.999;
+        const rakePct = sandDone ? Math.min(100, Math.round(state.smoothness * 100)) : 0;
+        const rakeDone = sandDone && state.smoothness >= 0.999;
+
+        if (ui.sandPctBadge) ui.sandPctBadge.textContent = sandPct + '%';
+        if (ui.rakePctBadge) {
+          ui.rakePctBadge.textContent = rakePct + '%';
+          ui.rakePctBadge.classList.toggle('opacity-45', !sandDone);
+        }
+        if (ui.pourBtn) {
+          ui.pourBtn.disabled = sandDone;
+        }
+        if (ui.nextToStage2Btn) {
+          ui.nextToStage2Btn.disabled = !rakeDone;
+        }
+      }
+
+      function addGrains(x, y, count, mode) {
+        const n = count || 2;
+        const m = mode || 'rake';
+        for (let i = 0; i < n; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = m === 'pour' ? 14 + Math.random() * 26 : m === 'fall' ? 6 + Math.random() * 14 : 10 + Math.random() * 20;
+          state.grains.push({
+            x: x,
+            y: y,
+            vx: m === 'fall' ? state.arcX.vel * 0.1 + (Math.random() - 0.5) * 24 : Math.cos(ang) * spd,
+            vy: m === 'pour' ? 26 + Math.random() * 48 : m === 'fall' ? 42 + Math.random() * 58 : -8 - Math.random() * 14,
+            r: 1.2 + Math.random() * 1.1,
+            alpha: m === 'fall' ? 0.62 : 0.72,
+            life: 0,
+            maxLife: m === 'fall' ? 0.85 + Math.random() * 0.45 : 0.38 + Math.random() * 0.22
+          });
+        }
+        if (state.grains.length > 100) {
+          state.grains.splice(0, state.grains.length - 100);
+        }
+      }
+
+      function pourSand(dt) {
+        if (state.sandAmount >= 1) {
+          state.sandAmount = 1;
+          state.pouring = false;
+          updateSandUI();
+          return;
+        }
+        state.sandAmount = Math.min(1, state.sandAmount + dt * 0.42);
+        if (state.sandAmount >= 0.999) {
+          state.sandAmount = 1;
+          state.smoothness = 0;
+          state.pouring = false;
+        }
+        updateSandUI();
+
+        const g = getLayout();
+        const a = Math.random() * Math.PI * 2;
+        const rad = 0.15 + Math.random() * 0.7;
+        const dropX = g.cx + Math.cos(a) * g.bowlRx * rad;
+        const dropY = g.bowlCy + Math.sin(a) * g.bowlRy * rad;
+        addGrains(dropX, dropY - 34, 3, 'pour');
+      }
+
+      function rakeSand(x1, y1, x2, y2) {
+        // Грабельки активны только после полного насыпания песка (100%)
+        if (state.sandAmount < 0.999) return;
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        if (dist < 2) return;
+
+        const g = getLayout();
+        const nx = (x2 - g.cx) / g.bowlRx;
+        const ny = (y2 - g.bowlCy) / g.bowlRy;
+
+        let totalRem = 0;
+        let maxRem = 0;
+        for (let i = 0; i < state.clumps.length; i++) {
+          const c = state.clumps[i];
+          const d = Math.hypot(c.nx - nx, c.ny - ny);
+          const reach = Math.max(c.rx, c.ry) + 0.42;
+          if (d < reach && c.h > 0.01) {
+            const fac = 1 - Math.min(1, d / reach);
+            c.h = Math.max(0, c.h - (0.075 + fac * 0.11));
+          }
+          totalRem += c.h;
+          if (c.h > maxRem) maxRem = c.h;
+        }
+
+        const avgRem = totalRem / Math.max(1, state.clumps.length);
+        const computedSmooth = Math.max(0, Math.min(1, 1 - avgRem * 0.85 - maxRem * 0.15));
+        state.smoothness = Math.max(state.smoothness, Math.min(1, state.smoothness + dist * 0.00055));
+        state.smoothness = Math.max(state.smoothness, computedSmooth);
+        if (state.smoothness >= 0.992 || maxRem <= 0.03) {
+          state.smoothness = 1;
+          for (let i = 0; i < state.clumps.length; i++) state.clumps[i].h = 0;
+        }
+
+        updateSandUI();
+        rakeSound(Math.min(1, dist / 28));
+        addGrains(x2, y2, 1, 'rake');
+      }
+
+      function toNorm(px, py) {
+        const g = getLayout();
+        let nx = (px - g.cx) / g.bowlRx;
+        let ny = (py - g.bowlCy) / g.bowlRy;
+        const len = Math.hypot(nx, ny);
+        if (len > 0.84) {
+          nx = (nx / len) * 0.84;
+          ny = (ny / len) * 0.84;
+        }
+        return { nx: nx, ny: ny };
+      }
+
+      function baseScaleFor(type) {
+        if (type === 'road') return 1.18;
+        if (type === 'donQuixote') return 0.76;
+        if (type === 'sancho') return 0.74;
+        return 0.72;
+      }
+
+      function placeItem(px, py) {
+        if (state.sandAmount < 0.2) {
+          state.sandAmount = 0.85;
+          state.smoothness = Math.max(state.smoothness, 0.55);
+          updateSandUI();
+        }
+        const def = ITEM_DEFS.find(function (d) { return d.type === state.selectedTool; });
+        if (!def) return;
+        if (countType(def.type) >= def.max) {
+          tone(190, 0.08);
+          return;
+        }
+        const norm = toNorm(px, py);
+        const item = {
+          id: 'obj_' + (state.nextSeq++),
+          type: def.type,
+          nx: norm.nx,
+          ny: norm.ny,
+          flipX: 1,
+          angleDeg: 0,
+          scale: baseScaleFor(def.type),
+          spawn: 0,
+          phase: Math.random() * Math.PI * 2,
+          wobble: makeSpring(175, 9.5)
+        };
+        item.wobble.vel = 150;
+        state.items.push(item);
+        state.selectedId = item.id;
+        tone(360, 0.08);
+        renderInventory();
+      }
+
+      function flipActive() {
+        const item = getSelectedItem();
+        if (!item) return;
+        item.flipX = item.flipX === -1 ? 1 : -1;
+        item.wobble.vel += item.flipX * 190;
+        tone(310, 0.07, 'sine');
+      }
+
+      function setActiveAngle(deg) {
+        let norm = Math.round(Number(deg) || 0) % 360;
+        if (norm > 180) norm -= 360;
+        if (norm < -180) norm += 360;
+        if (ui.angleLabel) ui.angleLabel.textContent = norm + '°';
+        const item = getSelectedItem();
+        if (item) {
+          item.angleDeg = norm;
+          item.wobble.vel += (norm >= 0 ? 1 : -1) * 70;
+        }
+      }
+
+      function stepActiveAngle(deltaDeg) {
+        const item = getSelectedItem();
+        const cur = item ? item.angleDeg : 0;
+        setActiveAngle(cur + deltaDeg);
+        tone(deltaDeg > 0 ? 430 : 350, 0.065, 'sine');
+      }
+
+      function resetActiveOrientation() {
+        const item = getSelectedItem();
+        if (item) {
+          item.angleDeg = 0;
+          item.flipX = 1;
+          item.wobble.vel += 120;
+        }
+        if (ui.angleLabel) ui.angleLabel.textContent = '0°';
+        tone(390, 0.07, 'sine');
+      }
+
+      function removeActive() {
+        const item = getSelectedItem();
+        if (!item) return;
+        const idx = state.items.findIndex(function (o) { return o.id === item.id; });
+        if (idx !== -1) state.items.splice(idx, 1);
+        state.selectedId = state.items.length > 0 ? state.items[state.items.length - 1].id : null;
+        tone(250, 0.07, 'sine');
+        renderInventory();
+      }
+
+      function shakeGlobe(power, dirX) {
+        if (state.stage !== 3) return;
+        const pwr = typeof power === 'number' && isFinite(power) ? power : 1.0;
+        const dx = typeof dirX === 'number' && isFinite(dirX) ? dirX : 0;
+
+        state.shakeEnergy = Math.min(1.8, state.shakeEnergy + 0.5 * pwr);
+        const sgn = Math.abs(dx) >= 0.15 ? Math.sign(dx) : (state.shakeDir = -state.shakeDir);
+        state.shakeDir = sgn;
+
+        state.arcX.vel += sgn * 560 * pwr;
+        state.arcY.vel += -160 * pwr;
+        state.arcAngle.vel += sgn * 5.6 * pwr;
+        state.donDash.vel += sgn * 520 * pwr;
+        state.sanchoJumpY.vel += -620 * pwr;
+        state.sanchoJumpX.vel += sgn * 480 * pwr;
+
+        for (let i = 0; i < state.items.length; i++) {
+          state.items[i].wobble.vel += sgn * 280 * pwr;
+        }
+
+        const g = getLayout();
+        for (let i = 0; i < 4; i++) {
+          addGrains(
+            g.cx + state.arcX.val + (Math.random() - 0.5) * g.radius * 0.85,
+            g.cy + state.arcY.val - g.radius * 0.42 + (Math.random() - 0.5) * g.radius * 0.2,
+            1,
+            'fall'
+          );
+        }
+        shakeSound();
+      }
+
+      function resetAll() {
+        state.stage = 1;
+        state.selectedTool = 'windmill';
+        state.selectedId = null;
+        state.draggingId = null;
+        state.sandAmount = 0;
+        state.pouring = false;
+        state.smoothness = 0;
+        state.clumps = createClumps();
+        state.items = [];
+        state.grains = [];
+        state.domeVis = 0;
+        state.domeTarget = 0;
+        state.shakeEnergy = 0;
+        state.arcX.val = 0; state.arcX.vel = 0;
+        state.arcY.val = 0; state.arcY.vel = 0;
+        state.arcAngle.val = 0; state.arcAngle.vel = 0;
+        state.donDash.val = 0; state.donDash.vel = 0;
+        state.sanchoJumpY.val = 0; state.sanchoJumpY.vel = 0;
+        state.sanchoJumpX.val = 0; state.sanchoJumpX.vel = 0;
+        updateSandUI();
+        syncAngleUI();
+        updateStageUI();
+        tone(340, 0.08);
+      }
+
+      function roundRectPath(x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+        ctx.closePath();
+      }
+
+      function drawBackdrop() {
+        const g = getLayout();
+        const w = g.w;
+        const h = g.h;
+
+        const wallGrad = ctx.createLinearGradient(0, 0, w, h);
+        wallGrad.addColorStop(0, '#5a3922');
+        wallGrad.addColorStop(0.55, '#462a16');
+        wallGrad.addColorStop(1, '#2b180b');
+        ctx.fillStyle = wallGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        const winW = Math.min(w * 0.58, 460);
+        const winH = Math.min(h * 0.27, 195);
+        const winX = w * 0.5 - winW * 0.5;
+        const winY = Math.max(56, h * 0.068);
+
+        ctx.save();
+        roundRectPath(winX, winY, winW, winH, 16);
+        ctx.clip();
+
+        const skyGrad = ctx.createLinearGradient(0, winY, 0, winY + winH);
+        skyGrad.addColorStop(0, '#78b5e4');
+        skyGrad.addColorStop(0.58, '#f5cc86');
+        skyGrad.addColorStop(1, '#ffe6b0');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(winX, winY, winW, winH);
+
+        ctx.fillStyle = 'rgba(255, 246, 206, 0.88)';
+        ctx.beginPath();
+        ctx.arc(winX + winW * 0.72, winY + winH * 0.35, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        const hillY = winY + winH * 0.66;
+        ctx.fillStyle = '#c88c4a';
+        ctx.beginPath();
+        ctx.moveTo(winX - 8, winY + winH + 8);
+        ctx.lineTo(winX - 8, hillY + 8);
+        ctx.quadraticCurveTo(winX + winW * 0.3, hillY - 22, winX + winW * 0.65, hillY - 4);
+        ctx.quadraticCurveTo(winX + winW * 0.86, hillY + 6, winX + winW + 8, hillY - 12);
+        ctx.lineTo(winX + winW + 8, winY + winH + 8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#8da34d';
+        ctx.beginPath();
+        ctx.moveTo(winX - 8, winY + winH + 8);
+        ctx.lineTo(winX - 8, hillY + 14);
+        ctx.quadraticCurveTo(winX + winW * 0.45, hillY + 4, winX + winW + 8, hillY + 16);
+        ctx.lineTo(winX + winW + 8, winY + winH + 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ветряная мельница на склоне холма: размещена так, чтобы башня, крыша и лопасти были чётко видны в открытом пространстве окна
+        const mX = winX + winW * 0.25;
+        const mY = hillY - 4;
+        ctx.fillStyle = '#f5ebd6';
+        ctx.strokeStyle = '#5a3619';
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(mX - 9, mY + 4);
+        ctx.lineTo(mX - 6, mY - 21);
+        ctx.lineTo(mX + 6, mY - 21);
+        ctx.lineTo(mX + 9, mY + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#b6462b';
+        ctx.beginPath();
+        ctx.moveTo(mX - 8, mY - 21);
+        ctx.lineTo(mX, mY - 31);
+        ctx.lineTo(mX + 8, mY - 21);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(mX, mY - 20);
+        ctx.rotate(state.time * 0.45);
+        ctx.strokeStyle = '#5a3619';
+        ctx.lineWidth = 2.1;
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -14);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Переплёт окна
+        ctx.fillStyle = '#9b5e2e';
+        ctx.fillRect(winX + winW * 0.5 - 3, winY, 6, winH);
+        ctx.fillRect(winX, winY + winH * 0.52 - 2.5, winW, 5);
+        ctx.restore();
+
+        ctx.strokeStyle = '#a86834';
+        ctx.lineWidth = 8;
+        roundRectPath(winX, winY, winW, winH, 16);
+        ctx.stroke();
+
+        ctx.fillStyle = '#bd783e';
+        ctx.strokeStyle = '#4f2c12';
+        ctx.lineWidth = 2;
+        roundRectPath(winX - 10, winY + winH - 2, winW + 20, 13, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        const tableY = !g.isDomeStage ? Math.min(h * 0.72, g.pedBottomY + 8) : h * 0.67;
+        const tableGrad = ctx.createLinearGradient(0, tableY, 0, h);
+        tableGrad.addColorStop(0, '#8d5226');
+        tableGrad.addColorStop(0.45, '#6b3b19');
+        tableGrad.addColorStop(1, '#3b1e0a');
+        ctx.fillStyle = tableGrad;
+        ctx.fillRect(0, tableY, w, h - tableY);
+
+        ctx.fillStyle = '#d4985a';
+        ctx.fillRect(0, tableY, w, 3);
+      }
+
+      function drawPedestalAndSand() {
+        const g = getLayout();
+        const gx = g.cx + state.arcX.val;
+        const gBowlCy = g.bowlCy + state.arcY.val;
+        const gPedTopY = g.pedTopY + state.arcY.val;
+        const gPedBottomY = g.pedBottomY + state.arcY.val;
+        const gPedCy = g.pedCy + state.arcY.val;
+        const tilt = state.arcAngle.val * 0.048;
+
+        ctx.save();
+        ctx.translate(gx, gPedCy);
+        ctx.rotate(tilt);
+        ctx.translate(-gx, -gPedCy);
+
+        ctx.fillStyle = !g.isDomeStage ? 'rgba(12, 5, 1, 0.56)' : 'rgba(12, 5, 1, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(gx, gPedBottomY + 7, g.pedBottomRx * 1.12, g.bowlRy * 0.44, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pedGrad = ctx.createLinearGradient(gx - g.pedBottomRx, gPedTopY, gx + g.pedBottomRx, gPedBottomY);
+        pedGrad.addColorStop(0, '#5a3014');
+        pedGrad.addColorStop(0.28, '#9b5828');
+        pedGrad.addColorStop(0.55, '#ba7139');
+        pedGrad.addColorStop(0.82, '#82461c');
+        pedGrad.addColorStop(1, '#49250d');
+
+        ctx.fillStyle = pedGrad;
+        ctx.strokeStyle = '#2d1506';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(gx, gPedTopY, g.pedTopRx, g.bowlRy * 0.72, 0, Math.PI, Math.PI * 2);
+        ctx.lineTo(gx + g.pedBottomRx, gPedBottomY);
+        ctx.ellipse(gx, gPedBottomY, g.pedBottomRx, g.bowlRy * 0.56, 0, 0, Math.PI);
+        ctx.lineTo(gx - g.pedTopRx, gPedTopY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Чёткий верхний ободок чаши
+        ctx.strokeStyle = '#2d1506';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.ellipse(gx, gBowlCy, g.bowlRx * 1.02, g.bowlRy * 1.04, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const rimGrad = ctx.createLinearGradient(gx - g.bowlRx, gBowlCy - g.bowlRy, gx + g.bowlRx, gBowlCy + g.bowlRy);
+        rimGrad.addColorStop(0, '#ffd984');
+        rimGrad.addColorStop(0.5, '#f2b852');
+        rimGrad.addColorStop(1, '#9e6222');
+        ctx.strokeStyle = rimGrad;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.ellipse(gx, gBowlCy, g.bowlRx * 1.02, g.bowlRy * 1.04, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Табличка LA MANCHA
+        const pw = Math.min(144, g.pedBottomRx * 0.94);
+        const ph = 24;
+        const py = gPedBottomY - ph * 0.36;
+        const pGrad = ctx.createLinearGradient(gx - pw * 0.5, py - ph * 0.5, gx + pw * 0.5, py + ph * 0.5);
+        pGrad.addColorStop(0, '#dfb05b');
+        pGrad.addColorStop(0.5, '#f7d68b');
+        pGrad.addColorStop(1, '#b68133');
+
+        ctx.fillStyle = pGrad;
+        ctx.strokeStyle = '#3b1e08';
+        ctx.lineWidth = 2;
+        roundRectPath(gx - pw * 0.5, py - ph * 0.5, pw, ph, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#341805';
+        ctx.font = '700 10.5px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LA MANCHA', gx, py + 0.5);
+
+        // Внутренняя чаша и песок комочками, разравниваемый грабельками
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(gx, gBowlCy, g.bowlRx, g.bowlRy, 0, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.fillStyle = '#381e0d';
+        ctx.fillRect(gx - g.bowlRx - 10, gBowlCy - g.bowlRy - 10, g.bowlRx * 2 + 20, g.bowlRy * 2 + 20);
+
+        if (state.sandAmount > 0.01) {
+          const cover = Math.min(1, state.sandAmount * 1.15);
+          const sGrad = ctx.createLinearGradient(0, gBowlCy - g.bowlRy, 0, gBowlCy + g.bowlRy);
+          sGrad.addColorStop(0, 'rgba(246, 214, 146, ' + cover + ')');
+          sGrad.addColorStop(0.55, 'rgba(226, 178, 98, ' + cover + ')');
+          sGrad.addColorStop(1, 'rgba(182, 130, 58, ' + cover + ')');
+          ctx.fillStyle = sGrad;
+          ctx.fillRect(gx - g.bowlRx - 10, gBowlCy - g.bowlRy - 10, g.bowlRx * 2 + 20, g.bowlRy * 2 + 20);
+
+          for (let i = 0; i < state.clumps.length; i++) {
+            const c = state.clumps[i];
+            const ch = c.h * (1 - state.smoothness * 0.92) * state.sandAmount;
+            if (ch > 0.02) {
+              const cxC = gx + c.nx * g.bowlRx * 0.78;
+              const cyC = gBowlCy + c.ny * g.bowlRy * 0.74;
+              const rxC = c.rx * g.bowlRx * (0.72 + ch * 0.34);
+              const ryC = c.ry * g.bowlRy * (0.72 + ch * 0.34);
+
+              ctx.fillStyle = 'rgba(148, 96, 36, ' + (0.36 * ch) + ')';
+              ctx.beginPath();
+              ctx.ellipse(cxC + 2, cyC + 3.5 * ch, rxC * 1.04, ryC * 1.03, c.rot, 0, Math.PI * 2);
+              ctx.fill();
+
+              const cg = ctx.createRadialGradient(
+                cxC - rxC * 0.25,
+                cyC - ryC * 0.35,
+                rxC * 0.08,
+                cxC,
+                cyC,
+                Math.max(rxC, ryC)
+              );
+              cg.addColorStop(0, 'rgba(255, 242, 192, ' + (0.92 * ch) + ')');
+              cg.addColorStop(0.65, 'rgba(228, 178, 96, ' + (0.76 * ch) + ')');
+              cg.addColorStop(1, 'rgba(194, 140, 66, 0)');
+              ctx.fillStyle = cg;
+              ctx.beginPath();
+              ctx.ellipse(cxC, cyC, rxC, ryC, c.rot, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          if (state.smoothness > 0.05) {
+            ctx.fillStyle = 'rgba(248, 220, 158, ' + (0.35 * state.smoothness * cover) + ')';
+            ctx.beginPath();
+            ctx.ellipse(gx, gBowlCy, g.bowlRx * 0.96, g.bowlRy * 0.94, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function drawWindmill(x, y, sc, flipX, angRad, phase, wob, shake) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angRad);
+        ctx.rotate(Math.sin(state.time * 1.7 + phase) * 0.04 + wob * 0.0022);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.fillStyle = 'rgba(56, 28, 6, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 6, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const tGrad = ctx.createLinearGradient(-15, 0, 15, 0);
+        tGrad.addColorStop(0, '#d8c5a8');
+        tGrad.addColorStop(0.55, '#fff7e8');
+        tGrad.addColorStop(1, '#bfa47e');
+        ctx.fillStyle = tGrad;
+        ctx.strokeStyle = '#4a2912';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-14, 4);
+        ctx.lineTo(-9.5, -42);
+        ctx.lineTo(9.5, -42);
+        ctx.lineTo(14, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#6e3b18';
+        roundRectPath(-4, -12, 8, 16, 4);
+        ctx.fill();
+
+        const rGrad = ctx.createLinearGradient(-13, -59, 13, -42);
+        rGrad.addColorStop(0, '#c84b31');
+        rGrad.addColorStop(1, '#7c2414');
+        ctx.fillStyle = rGrad;
+        ctx.beginPath();
+        ctx.moveTo(-13, -41);
+        ctx.lineTo(0, -59);
+        ctx.lineTo(13, -41);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(0, -40);
+        ctx.rotate(state.time * (1.3 + shake * 9.0) + phase);
+        for (let i = 0; i < 4; i++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.strokeStyle = '#572b0d';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -30);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 248, 228, 0.94)';
+          ctx.strokeStyle = '#6d3d18';
+          ctx.lineWidth = 1.5;
+          roundRectPath(1.5, -28, 8, 18, 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffd072';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Простая естественная извилистая дорога
+      function drawWindingRoad(x, y, sc, flipX, angRad, wob) {
+        ctx.save();
+        ctx.translate(x, y + wob * 0.01);
+        ctx.rotate(angRad);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(115, 68, 24, 0.32)';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(-34, 4);
+        ctx.bezierCurveTo(-12, -8, 12, 10, 34, -3);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f5d493';
+        ctx.lineWidth = 9.5;
+        ctx.beginPath();
+        ctx.moveTo(-34, 3);
+        ctx.bezierCurveTo(-12, -9, 12, 9, 34, -4);
+        ctx.stroke();
+
+        ctx.setLineDash([5, 6]);
+        ctx.strokeStyle = 'rgba(155, 92, 32, 0.58)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.moveTo(-29, 3);
+        ctx.bezierCurveTo(-12, -8.5, 12, 8.5, 29, -3.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.restore();
+      }
+
+      // Дон Кихот на коне: смотрит вперёд в направлении своего разворота, копьё направлено строго вперёд
+      function drawDonQuixote(x, y, sc, flipX, angRad, phase, wob, shake) {
+        const dash = state.donDash.val * 0.14 + (shake > 0.05 ? Math.sin(state.time * 22) * 7.5 * shake : 0);
+        const dx = dash * Math.cos(angRad) * flipX;
+        const dy = dash * Math.sin(angRad) * flipX;
+        const bounce = Math.abs(Math.sin(state.time * (4.2 + shake * 11) + phase)) * (2.5 + shake * 4.5);
+        const tilt = Math.max(-0.35, Math.min(0.4, dash * 0.012 + wob * 0.002));
+
+        ctx.save();
+        ctx.translate(x + dx, y + dy - bounce);
+        ctx.rotate(angRad + tilt * flipX);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.fillStyle = 'rgba(56, 28, 6, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 7 + bounce, 25, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const legSwing = Math.sin(state.time * (6 + shake * 14) + phase) * (5 + shake * 8);
+        ctx.strokeStyle = '#5c371c';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-12, -11); ctx.lineTo(-15 - legSwing, 4);
+        ctx.moveTo(-8, -11);  ctx.lineTo(-6 + legSwing, 4);
+        ctx.moveTo(11, -11);  ctx.lineTo(15 + legSwing, 4);
+        ctx.moveTo(7, -11);   ctx.lineTo(9 - legSwing, 4);
+        ctx.stroke();
+
+        const tailWave = Math.sin(state.time * 7 + phase) * (4 + shake * 7);
+        ctx.strokeStyle = '#3b200e';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-17, -15);
+        ctx.quadraticCurveTo(-26, -12 + tailWave * 0.4, -24, -2 + tailWave);
+        ctx.stroke();
+
+        const hGrad = ctx.createLinearGradient(0, -24, 0, -6);
+        hGrad.addColorStop(0, '#c48b5a');
+        hGrad.addColorStop(1, '#82512b');
+        ctx.fillStyle = hGrad;
+        ctx.strokeStyle = '#3c210e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(-1, -15, 17, 8.5, -0.05, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(10, -18); ctx.lineTo(19, -31); ctx.lineTo(27, -25); ctx.lineTo(16, -12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#472711';
+        ctx.beginPath();
+        ctx.ellipse(12, -26, 3.2, 7.5, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        const capeWave = Math.sin(state.time * 6.5 + phase) * (5 + shake * 9);
+        ctx.fillStyle = '#b8292f';
+        ctx.strokeStyle = '#3b0a0c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-4, -36);
+        ctx.quadraticCurveTo(-20 - capeWave * 0.4, -24 + capeWave * 0.25, -21 - capeWave, -15);
+        ctx.lineTo(-4, -17);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        const aGrad = ctx.createLinearGradient(-7, -38, 8, -21);
+        aGrad.addColorStop(0, '#e5ebf2');
+        aGrad.addColorStop(1, '#8c99ab');
+        ctx.fillStyle = aGrad;
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1.9;
+        roundRectPath(-7, -38, 13, 17, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f3c69f';
+        ctx.beginPath();
+        ctx.arc(0, -43, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#c4cdd8';
+        ctx.beginPath();
+        ctx.arc(-0.5, -44.5, 7, Math.PI, Math.PI * 1.95);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.ellipse(-5, -52, 6.5, 2.8, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Копьё направлено строго вперёд (+X в локальной системе)
+        ctx.save();
+        ctx.translate(3, -30);
+        ctx.rotate(-0.14 - shake * 0.08);
+        ctx.strokeStyle = '#7c4419';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(-14, 2);
+        ctx.lineTo(42, -3);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e5e7eb';
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(41, -6.5);
+        ctx.lineTo(52, -4);
+        ctx.lineTo(41, -1.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Санчо упруго прыгает на пружине при встряске
+      function drawSancho(x, y, sc, flipX, angRad, phase, wob, shake) {
+        const sy = state.sanchoJumpY.val * 0.18;
+        const sx = state.sanchoJumpX.val * 0.14;
+        const bounce = shake > 0.05
+          ? Math.abs(Math.sin(state.time * 16 + phase)) * (11 * shake)
+          : Math.abs(Math.sin(state.time * 3.0 + phase)) * 1.5;
+        const lift = Math.max(0, -sy + bounce);
+
+        ctx.save();
+        ctx.translate(x + sx, y - lift);
+        ctx.rotate(angRad);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.fillStyle = 'rgba(56, 28, 6, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 6 + lift, 19, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(-15, -4);
+        ctx.fillStyle = '#9e8b76';
+        ctx.strokeStyle = '#473a2c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(-9, -9, 2.5, 6, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(-5, -9.5, 2.5, 6, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = '#2d6a4f';
+        ctx.strokeStyle = '#1b4332';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(6, -13, 10.5, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f4c79d';
+        ctx.strokeStyle = '#4a2c16';
+        ctx.beginPath();
+        ctx.arc(6, -29, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(6, -34);
+        ctx.rotate(Math.sin(state.time * 12 + phase) * (0.08 + shake * 0.25) + wob * 0.0025);
+        ctx.fillStyle = '#7f4f24';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 14, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -3, 6.5, Math.PI, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawTree(x, y, sc, flipX, angRad, phase, wob, shake) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angRad);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.fillStyle = 'rgba(56, 28, 6, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 16, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#6b3e1e';
+        ctx.strokeStyle = '#3b1f0c';
+        ctx.lineWidth = 2;
+        roundRectPath(-4.5, -24, 9, 28, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(0, -24);
+        ctx.rotate(Math.sin(state.time * 2.1 + phase) * (0.04 + shake * 0.09) + wob * 0.003);
+        const lGrad = ctx.createRadialGradient(-4, -12, 3, 0, -8, 22);
+        lGrad.addColorStop(0, '#8ec959');
+        lGrad.addColorStop(0.65, '#589432');
+        lGrad.addColorStop(1, '#37661c');
+        ctx.fillStyle = lGrad;
+        ctx.beginPath();
+        ctx.arc(-8, -5, 12, 0, Math.PI * 2);
+        ctx.arc(8, -5, 12, 0, Math.PI * 2);
+        ctx.arc(0, -14, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawStone(x, y, sc, flipX, angRad, wob) {
+        ctx.save();
+        ctx.translate(x, y + wob * 0.012);
+        ctx.rotate(angRad);
+        ctx.scale(sc * flipX, sc);
+
+        ctx.fillStyle = 'rgba(56, 28, 6, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(0, 5, 15, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const sGrad = ctx.createLinearGradient(-12, -12, 12, 4);
+        sGrad.addColorStop(0, '#9ca3af');
+        sGrad.addColorStop(1, '#4b5563');
+        ctx.fillStyle = sGrad;
+        ctx.strokeStyle = '#272c35';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-13, 3);
+        ctx.quadraticCurveTo(-11, -11, 0, -11);
+        ctx.quadraticCurveTo(12, -10, 13, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawItems() {
+        const g = getLayout();
+        const gx = g.cx + state.arcX.val;
+        const gBowlCy = g.bowlCy + state.arcY.val;
+        const gPedCy = g.pedCy + state.arcY.val;
+        const tilt = state.arcAngle.val * 0.048;
+
+        ctx.save();
+        ctx.translate(gx, gPedCy);
+        ctx.rotate(tilt);
+        ctx.translate(-gx, -gPedCy);
+
+        // Дорога рисуется под остальными объектами
+        const roads = state.items.filter(function (it) { return it.type === 'road'; });
+        const others = state.items
+          .filter(function (it) { return it.type !== 'road'; })
+          .sort(function (a, b) { return a.ny - b.ny; });
+        const sorted = roads.concat(others);
+
+        for (let i = 0; i < sorted.length; i++) {
+          const it = sorted[i];
+          it.spawn = Math.min(1, it.spawn + 0.07);
+          stepSpring(it.wobble, 0.016, 0);
+
+          const px = gx + it.nx * g.bowlRx;
+          const py = gBowlCy + it.ny * g.bowlRy;
+          const sc = it.scale * it.spawn;
+          const angRad = (it.angleDeg * Math.PI) / 180;
+
+          if (it.id === state.selectedId && state.stage === 2) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 214, 102, 0.9)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.ellipse(px, py, 24 * sc, 11 * sc, angRad, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (it.type === 'windmill') drawWindmill(px, py, sc, it.flipX, angRad, it.phase, it.wobble.val, state.shakeEnergy);
+          else if (it.type === 'road') drawWindingRoad(px, py, sc, it.flipX, angRad, it.wobble.val);
+          else if (it.type === 'donQuixote') drawDonQuixote(px, py, sc, it.flipX, angRad, it.phase, it.wobble.val, state.shakeEnergy);
+          else if (it.type === 'sancho') drawSancho(px, py, sc, it.flipX, angRad, it.phase, it.wobble.val, state.shakeEnergy);
+          else if (it.type === 'tree') drawTree(px, py, sc, it.flipX, angRad, it.phase, it.wobble.val, state.shakeEnergy);
+          else if (it.type === 'stone') drawStone(px, py, sc, it.flipX, angRad, it.wobble.val);
+        }
+
+        ctx.restore();
+      }
+
+      function drawGrains() {
+        for (let i = 0; i < state.grains.length; i++) {
+          const gr = state.grains[i];
+          const ratio = Math.min(1, gr.life / gr.maxLife);
+          ctx.save();
+          ctx.globalAlpha = gr.alpha * (1 - ratio);
+          ctx.fillStyle = '#f2c36b';
+          ctx.beginPath();
+          ctx.arc(gr.x, gr.y, gr.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawDome() {
+        if (state.domeVis <= 0.01) return;
+        const g = getLayout();
+        const gx = g.cx + state.arcX.val;
+        const gy = g.cy + state.arcY.val;
+        const gPedCy = g.pedCy + state.arcY.val;
+        const tilt = state.arcAngle.val * 0.048;
+        const drop = (1 - state.domeVis) * (-g.radius * 1.3);
+
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, state.domeVis * 1.15);
+        ctx.translate(gx, gPedCy);
+        ctx.rotate(tilt);
+        ctx.translate(-gx, -gPedCy);
+
+        const gGrad = ctx.createRadialGradient(
+          gx - g.radius * 0.32, gy + drop - g.radius * 0.36, g.radius * 0.08,
+          gx, gy + drop, g.radius
+        );
+        gGrad.addColorStop(0, 'rgba(255, 250, 232, 0.22)');
+        gGrad.addColorStop(0.55, 'rgba(255, 232, 185, 0.07)');
+        gGrad.addColorStop(0.88, 'rgba(255, 215, 145, 0.14)');
+        gGrad.addColorStop(1, 'rgba(255, 244, 214, 0.38)');
+
+        ctx.fillStyle = gGrad;
+        ctx.beginPath();
+        ctx.arc(gx, gy + drop, g.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 246, 220, 0.65)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 245, 0.55)';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(gx, gy + drop, g.radius * 0.84, -Math.PI * 0.82, -Math.PI * 0.52);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawHandsAndRake() {
+        const g = getLayout();
+        const gx = g.cx + state.arcX.val;
+        const gPedCy = g.pedCy + state.arcY.val;
+        const tilt = state.arcAngle.val * 0.048;
+
+        if (g.isDomeStage) {
+          const sides = ['left', 'right'];
+          for (let s = 0; s < sides.length; s++) {
+            const sign = sides[s] === 'left' ? -1 : 1;
+            const hx = gx + sign * g.pedBottomRx * 0.96;
+            const hy = gPedCy + Math.sin(state.time * 2.2) * 1.5;
+
+            ctx.save();
+            ctx.translate(hx, hy);
+            ctx.rotate(tilt - sign * 0.08);
+
+            ctx.fillStyle = '#3b2110';
+            ctx.strokeStyle = '#180b04';
+            ctx.lineWidth = 2;
+            roundRectPath(-20, 12, 40, Math.max(90, g.h - hy + 30), 12);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e8d5b5';
+            roundRectPath(-18, 5, 36, 11, 5);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#e8b388';
+            ctx.strokeStyle = '#5a3219';
+            roundRectPath(-15, -14, 30, 22, 9);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.restore();
+          }
+        }
+
+        if (state.stage === 1 && !state.pouring && state.pointerDown && state.sandAmount >= 0.999) {
+          const rx = state.pointerPos.x;
+          const ry = state.pointerPos.y;
+          const rakeAng = Math.max(-0.35, Math.min(0.35, state.pointerVel.x * 0.004));
+          const dir = rx >= g.cx ? 0.65 : -0.65;
+
+          ctx.save();
+          ctx.translate(rx, ry - 10);
+          ctx.rotate(rakeAng);
+
+          ctx.strokeStyle = '#8d5224';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(dir * 46, -54);
+          ctx.stroke();
+
+          ctx.fillStyle = '#a8642d';
+          ctx.strokeStyle = '#47250b';
+          ctx.lineWidth = 2;
+          roundRectPath(-25, -4, 50, 8, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#d49a5a';
+          for (let t = -21; t <= 21; t += 7) {
+            ctx.fillRect(t - 1.5, 3, 3, 9);
+          }
+          ctx.restore();
+        }
+      }
+
+      function update(dt) {
+        state.time += dt;
+        state.domeVis += (state.domeTarget - state.domeVis) * Math.min(1, dt * 7.5);
+
+        if (state.stage === 1 && state.pouring) {
+          pourSand(dt);
+        }
+
+        const anyShake =
+          state.holdLeft || state.holdRight || state.holdMain ||
+          state.keys.left || state.keys.right || state.keys.space;
+
+        if (state.stage === 3 && anyShake) {
+          const d = (state.holdLeft || state.keys.left) ? -1 : (state.holdRight || state.keys.right) ? 1 : Math.sin(state.time * 14);
+          shakeGlobe(0.55, d);
+        }
+
+        state.shakeEnergy = Math.max(0, state.shakeEnergy - dt * 0.68);
+        stepSpring(state.arcX, dt, 0);
+        stepSpring(state.arcY, dt, 0);
+        stepSpring(state.arcAngle, dt, 0);
+        stepSpring(state.donDash, dt, 0);
+        stepSpring(state.sanchoJumpY, dt, 0);
+        stepSpring(state.sanchoJumpX, dt, 0);
+
+        const g = getLayout();
+        const floorY = g.bowlCy + state.arcY.val + g.bowlRy * 0.55;
+
+        if (state.stage === 3 && state.domeVis > 0.35 && state.shakeEnergy > 0.12) {
+          state.grainAccum += dt * (6 + state.shakeEnergy * 12);
+          while (state.grainAccum >= 1) {
+            state.grainAccum -= 1;
+            addGrains(
+              g.cx + state.arcX.val + (Math.random() - 0.5) * g.radius * 0.88,
+              g.cy + state.arcY.val - g.radius * 0.44 + Math.random() * g.radius * 0.22,
+              1,
+              'fall'
+            );
+          }
+        }
+
+        for (let i = state.grains.length - 1; i >= 0; i--) {
+          const gr = state.grains[i];
+          gr.life += dt;
+          if (gr.life >= gr.maxLife) {
+            state.grains.splice(i, 1);
+            continue;
+          }
+          gr.vy += 220 * dt;
+          gr.vx *= Math.pow(0.28, dt);
+          gr.x += gr.vx * dt;
+          gr.y += gr.vy * dt;
+          if (gr.y >= floorY) {
+            gr.y = floorY;
+            gr.vy = 0;
+            gr.life += dt * 4;
+          }
+        }
+      }
+
+      function renderFrame() {
+        ctx.save();
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        drawBackdrop();
+        drawPedestalAndSand();
+        drawItems();
+        drawGrains();
+        drawDome();
+        drawHandsAndRake();
+        ctx.restore();
+      }
+
+      let lastNow = performance.now();
+      function loop(now) {
+        try {
+          const current = typeof now === 'number' && isFinite(now) ? now : performance.now();
+          const dt = Math.min(0.04, Math.max(0.001, (current - lastNow) / 1000));
+          lastNow = current;
+
+          update(dt);
+          renderFrame();
+        } catch (_) {}
+        requestAnimationFrame(loop);
+      }
+
+      function ptrPos(e) {
+        const r = canvas.getBoundingClientRect();
+        const rw = r.width > 0 ? r.width : state.w;
+        const rh = r.height > 0 ? r.height : state.h;
+        return {
+          x: Math.max(0, Math.min(state.w, ((e.clientX - r.left) / rw) * state.w)),
+          y: Math.max(0, Math.min(state.h, ((e.clientY - r.top) / rh) * state.h))
+        };
+      }
+
+      function hitItem(px, py) {
+        const g = getLayout();
+        const gx = g.cx + state.arcX.val;
+        const gBowlCy = g.bowlCy + state.arcY.val;
+
+        const nonRoads = state.items.filter(function (it) { return it.type !== 'road'; });
+        for (let i = nonRoads.length - 1; i >= 0; i--) {
+          const it = nonRoads[i];
+          const ix = gx + it.nx * g.bowlRx;
+          const iy = gBowlCy + it.ny * g.bowlRy - 8;
+          if (Math.hypot(px - ix, py - iy) <= 30 * it.scale) {
+            return it;
+          }
+        }
+
+        for (let i = state.items.length - 1; i >= 0; i--) {
+          const it = state.items[i];
+          if (it.type !== 'road') continue;
+          const ix = gx + it.nx * g.bowlRx;
+          const iy = gBowlCy + it.ny * g.bowlRy;
+          if (Math.hypot(px - ix, py - iy) <= 32 * it.scale) {
+            return it;
+          }
+        }
+
+        return null;
+      }
+
+      canvas.addEventListener('pointerdown', function (e) {
+        ensureAudio();
+        const p = ptrPos(e);
+        state.pointerDown = true;
+        state.pointerPos = p;
+        state.prevPos = { x: p.x, y: p.y };
+        state.pointerVel = { x: 0, y: 0 };
+
+        if (state.stage === 1) {
+          rakeSand(p.x, p.y, p.x + 4, p.y);
+        } else if (state.stage === 2) {
+          const hit = hitItem(p.x, p.y);
+          if (hit) {
+            state.selectedId = hit.id;
+            state.draggingId = hit.id;
+            const g = getLayout();
+            state.dragOffset.x = p.x - (g.cx + state.arcX.val + hit.nx * g.bowlRx);
+            state.dragOffset.y = p.y - (g.bowlCy + state.arcY.val + hit.ny * g.bowlRy);
+            hit.wobble.vel += 130;
+            syncAngleUI();
+            tone(410, 0.06);
+          } else {
+            placeItem(p.x, p.y);
+          }
+        } else if (state.stage === 3) {
+          const g = getLayout();
+          shakeGlobe(1.0, p.x < g.cx ? -1 : 1);
+        }
+      });
+
+      canvas.addEventListener('pointermove', function (e) {
+        const p = ptrPos(e);
+        const vx = p.x - state.prevPos.x;
+        const vy = p.y - state.prevPos.y;
+        state.pointerVel = { x: vx, y: vy };
+        state.pointerPos = p;
+
+        if (state.stage === 1 && state.pointerDown) {
+          rakeSand(state.prevPos.x, state.prevPos.y, p.x, p.y);
+        } else if (state.stage === 2 && state.draggingId) {
+          const item = state.items.find(function (o) { return o.id === state.draggingId; });
+          if (item) {
+            const norm = toNorm(p.x - state.dragOffset.x, p.y - state.dragOffset.y);
+            item.nx = norm.nx;
+            item.ny = norm.ny;
+          }
+        } else if (state.stage === 3 && state.pointerDown) {
+          const spd = Math.hypot(vx, vy);
+          if (spd > 6) {
+            shakeGlobe(Math.min(1.4, spd / 18), vx);
+          }
+        }
+
+        state.prevPos = { x: p.x, y: p.y };
+      });
+
+      canvas.addEventListener('wheel', function (e) {
+        if (state.stage !== 2) return;
+        const item = getSelectedItem();
+        if (!item) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 15 : 6;
+        setActiveAngle(item.angleDeg + (e.deltaY > 0 ? step : -step));
+      }, { passive: false });
+
+      window.addEventListener('pointerup', function () {
+        state.pointerDown = false;
+        state.draggingId = null;
+        state.pouring = false;
+        state.holdLeft = false;
+        state.holdRight = false;
+        state.holdMain = false;
+      });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' && state.stage === 3) {
+          e.preventDefault();
+          state.keys.space = true;
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          state.keys.left = true;
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          state.keys.right = true;
+        } else if (state.stage === 2 && e.code === 'KeyF') {
+          flipActive();
+        }
+      });
+
+      window.addEventListener('keyup', function (e) {
+        if (e.code === 'Space') state.keys.space = false;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') state.keys.right = false;
+      });
+
+      if (ui.pourBtn) {
+        ui.pourBtn.addEventListener('pointerdown', function () {
+          ensureAudio();
+          state.pouring = true;
+          pourSand(0.18);
+        });
+      }
+
+      if (ui.nextToStage2Btn) {
+        ui.nextToStage2Btn.addEventListener('click', function () {
+          if (state.sandAmount < 0.999 || state.smoothness < 0.999) {
+            tone(210, 0.08);
+            return;
+          }
+          state.stage = 2;
+          updateStageUI();
+          tone(460, 0.09);
+        });
+      }
+
+      if (ui.flipBtn) ui.flipBtn.addEventListener('click', flipActive);
+      if (ui.rotLeftBtn) ui.rotLeftBtn.addEventListener('click', function () { stepActiveAngle(-30); });
+      if (ui.rotRightBtn) ui.rotRightBtn.addEventListener('click', function () { stepActiveAngle(30); });
+      if (ui.resetOrientBtn) ui.resetOrientBtn.addEventListener('click', resetActiveOrientation);
+      if (ui.removeBtn) ui.removeBtn.addEventListener('click', removeActive);
+
+      if (ui.toDomeBtn) {
+        ui.toDomeBtn.addEventListener('click', function () {
+          if (state.items.length === 0) {
+            tone(200, 0.08);
+            return;
+          }
+          state.stage = 3;
+          updateStageUI();
+          tone(920, 0.12, 'sine', 0.05);
+          shakeGlobe(0.85, 1);
+        });
+      }
+
+      if (ui.shakeLeftBtn) {
+        ui.shakeLeftBtn.addEventListener('pointerdown', function () {
+          state.holdLeft = true;
+          shakeGlobe(1.15, -1);
+        });
+      }
+      if (ui.shakeRightBtn) {
+        ui.shakeRightBtn.addEventListener('pointerdown', function () {
+          state.holdRight = true;
+          shakeGlobe(1.15, 1);
+        });
+      }
+      if (ui.shakeMainBtn) {
+        ui.shakeMainBtn.addEventListener('pointerdown', function () {
+          state.holdMain = true;
+          shakeGlobe(1.15);
+        });
+      }
+      if (ui.unsealDomeBtn) {
+        ui.unsealDomeBtn.addEventListener('click', function () {
+          state.stage = 2;
+          state.shakeEnergy = 0;
+          updateStageUI();
+          tone(380, 0.08);
+        });
+      }
+
+      if (ui.soundBtn) {
+        ui.soundBtn.addEventListener('click', function () {
+          soundOn = !soundOn;
+          if (ui.soundIcon) ui.soundIcon.textContent = soundOn ? '🔊' : '🔇';
+          if (soundOn) tone(440, 0.07);
+        });
+      }
+
+      if (ui.resetBtn) ui.resetBtn.addEventListener('click', resetAll);
+
+      function resize() {
+        const rect = canvas.getBoundingClientRect();
+        const rawW = (rect && rect.width > 10 ? rect.width : window.innerWidth) || 800;
+        const rawH = (rect && rect.height > 10 ? rect.height : window.innerHeight) || 600;
+        state.w = Math.max(320, Math.floor(rawW));
+        state.h = Math.max(320, Math.floor(rawH));
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(state.w * state.dpr));
+        canvas.height = Math.max(1, Math.floor(state.h * state.dpr));
+        renderFrame();
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      updateSandUI();
+      syncAngleUI();
+      updateStageUI();
+      renderFrame();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
